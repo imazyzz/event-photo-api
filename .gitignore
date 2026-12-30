@@ -13,3 +13,8 @@ wheels/
 
 *.jsonl
 .env.*
+
+!.env.example
+.ruff_cache/
+.insightface/
+*.onnx

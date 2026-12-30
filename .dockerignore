@@ -1,3 +1,5 @@
 *
 !main.py
+!app/
+!app/*.py
 !requirements.txt

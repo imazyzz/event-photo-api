@@ -76,3 +76,7 @@ Consulte `GET /bulk-index/demo` para acompanhar o progresso ou `GET /bulk-index?
 - A API atende uma coleção compartilhada, sem autenticação. Para hospedagem, implemente autorização por coleção, retenção e exclusão de dados biométricos. Use imagens com consentimento e revise os candidatos manualmente.
 - Aceita JPEG, PNG, WebP e HEIF de até 10 MiB e 24 megapixels. Limite o corpo da requisição também no proxy, antes do processamento multipart.
 - Os pesos pré-treinados têm termos próprios para pesquisa não comercial. Consulte a [licença dos modelos InsightFace](https://github.com/deepinsight/insightface/blob/master/python-package/docs/model_zoo.md).
+
+## Licença
+
+O código deste projeto está disponível sob a [licença MIT](LICENSE).

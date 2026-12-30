@@ -3,54 +3,54 @@
 # Event Photo API
 
 <p align="center">
-  <a href="https://github.com/imazyzz/event-photo-api/actions/workflows/tests.yml"><img alt="Testes" src="https://github.com/imazyzz/event-photo-api/actions/workflows/tests.yml/badge.svg"></a>
+  <a href="https://github.com/imazyzz/event-photo-api/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/imazyzz/event-photo-api/actions/workflows/tests.yml/badge.svg"></a>
   <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-3767A8?style=flat-square&amp;logo=python&amp;logoColor=white">
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-006F65?style=flat-square&amp;logo=fastapi&amp;logoColor=white">
-  <img alt="PostgreSQL com pgvector" src="https://img.shields.io/badge/PostgreSQL-pgvector-336791?style=flat-square&amp;logo=postgresql&amp;logoColor=white">
-  <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-875A32?style=flat-square"></a>
+  <img alt="PostgreSQL with pgvector" src="https://img.shields.io/badge/PostgreSQL-pgvector-336791?style=flat-square&amp;logo=postgresql&amp;logoColor=white">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-875A32?style=flat-square"></a>
 </p>
 
-**Em quais fotos do evento eu apareço?** A Event Photo API permite buscar no álbum usando uma foto de referência. Uma foto de grupo com cinco rostos detectados entra na busca por qualquer um dos cinco. A API retorna as fotos candidatas em ordem de semelhança para revisão.
+**Which event photos am I in?** Give Event Photo API a reference photo to find likely matches in an album. If a group shot contains five detected faces, any of the five can lead you back to that photo. The API ranks candidates by similarity for a person to review.
 
-[Ver demonstração](#um-lote-com-falha-parcial) · [Rodar localmente](#experimente-localmente) · [Consultar uma coleção](#da-foto-de-grupo-à-busca) · [Explorar os testes](tests/test_api.py)
+[See the demo](#when-one-image-in-a-batch-fails) · [Run locally](#run-locally) · [Index and search photos](#index-and-search-photos) · [Explore the tests](tests/test_api.py)
 
-## Um lote com falha parcial
+## When one image in a batch fails
 
-O lote recebe um PNG válido e um arquivo inválido. A API indexa o primeiro e registra o erro do segundo. Com a URL que falhou, o cliente pode reenviar só o arquivo corrigido.
+A client submits two files. The API indexes a valid PNG and reports an error for the second file. The client can then fix and resubmit just the failed image.
 
-![Lote demo concluído com dois arquivos processados, um sucesso e uma falha por formato inválido](docs/images/demo.png)
+![GET /bulk-index/demo returns 100% progress with one successful image and one invalid file](docs/images/demo.png)
 
-*Recorte da resposta de um teste local com rede, modelo e banco simulados. A capa é uma ilustração gerada por IA.*
+*Selected fields from a local API test with simulated downloads, face model, and database. The error message is translated into English. The cover is AI-generated.*
 
-O campo `status: completed` indica que a API processou todas as URLs. Confira `failed` e `errors` para identificar as falhas. Isso evita duplicatas ao tentar de novo, pois reindexar uma foto cria novos registros.
+A batch reaches `completed` when the API has processed every URL. Check `failed` and `errors` before retrying. Resubmitting the entire batch would create duplicate records for photos that already succeeded.
 
-## Como a busca funciona
+## How search works
 
 ```mermaid
 flowchart LR
-    A["Fotos do evento"] --> B["InsightFace · CPU<br/>Todos os rostos"]
-    B --> C[("Supabase · pgvector<br/>Um vetor por rosto")]
-    D["Foto de referência"] --> E["InsightFace · CPU<br/>Primeiro rosto"]
-    E --> F["Busca por distância de cosseno"]
+    A["Event photos"] --> B["InsightFace · CPU<br/>All detected faces"]
+    B --> C[("Supabase · pgvector<br/>One vector per face")]
+    D["Reference photo"] --> E["InsightFace · CPU<br/>First detected face"]
+    E --> F["Cosine distance search"]
     C --> F
-    F --> G["Fotos candidatas"]
+    F --> G["Candidate photos"]
 ```
 
-**Indexação.** A API valida a origem da imagem, corrige a orientação EXIF e converte as cores para BGR. O InsightFace gera um vetor de 512 dimensões por rosto. Uma única operação grava todos os vetores da foto e a URL de origem no PostgreSQL.
+**Indexing.** The API checks the image origin, applies EXIF orientation, and converts the pixels to BGR. InsightFace generates a 512-dimensional vector for each detected face. A single insert saves all the vectors for that photo alongside its source URL in PostgreSQL.
 
-**Busca.** O cliente envia o vetor de referência. A função SQL `match_faces` compara esse vetor com os da coleção, aplica o limite de distância e ordena os resultados. Quanto menor a distância de cosseno, maior a semelhança. A mesma foto pode aparecer mais de uma vez porque a consulta classifica rostos.
+**Search.** The client submits the reference vector. The SQL function `match_faces` compares it with the stored vectors, applies the distance threshold, and ranks the matches. A lower cosine distance indicates a closer match. The same photo can appear more than once because the query ranks individual faces.
 
-| Decisão | Onde conferir |
+| Design decision | Implementation |
 | --- | --- |
-| Validar a origem antes do download e limitar bytes e pixels | [app/images.py](app/images.py) |
-| Compartilhar o modelo e a rotina de indexação entre fotos avulsas e lotes | [app/indexing.py](app/indexing.py) |
-| Processar até cinco fotos em paralelo e atualizar o progresso a cada conclusão | [app/batches.py](app/batches.py) |
-| Validar as entradas e exigir um limite de distância calibrado | [main.py](main.py) |
-| Fazer busca exata com pgvector e desempatar por ID | [supabase_setup.sql](supabase_setup.sql) |
+| Check the origin before downloading and cap both file size and pixel count | [app/images.py](app/images.py) |
+| Share the model and indexing logic across single images and batches | [app/indexing.py](app/indexing.py) |
+| Process up to five photos concurrently and update progress as each finishes | [app/batches.py](app/batches.py) |
+| Validate inputs and require a calibrated distance threshold | [main.py](main.py) |
+| Run an exact vector search and break ties by ID | [supabase_setup.sql](supabase_setup.sql) |
 
-## Experimente localmente
+## Run locally
 
-Com Python 3.12 e um compilador C++ para instalar o InsightFace, execute na raiz do projeto:
+Install Python 3.12 and a C++ compiler to build InsightFace. From the project root, run the following commands in Bash.
 
 ```sh
 python3.12 -m venv .venv
@@ -60,38 +60,38 @@ python -m unittest discover -v
 uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-A [suíte de testes](tests/test_api.py) gera imagens em memória e simula a rede, o modelo e o banco. Dá para conferir a inserção de vários rostos, a rejeição de URLs externas e o tratamento de falhas em lote sem credenciais.
+The [test suite](tests/test_api.py) generates images in memory and simulates network requests, model inference, and database calls. You can test multi-face inserts, URL restrictions, and partial batch failures without credentials.
 
-Abra a [documentação interativa](http://127.0.0.1:8000/docs) ou consulte a saúde da API em outro terminal.
+Open the [interactive API docs](http://127.0.0.1:8000/docs) or check the health endpoint from another terminal.
 
 ```sh
 curl http://127.0.0.1:8000/health
 # {"status":"healthy"}
 ```
 
-## Da foto de grupo à busca
+## Index and search photos
 
-### 1. Configure a coleção
+### 1. Set up a collection
 
-Crie um projeto de teste no Supabase e execute [supabase_setup.sql](supabase_setup.sql) no SQL Editor. O script cria a tabela com IDs `bigint`, ativa RLS e restringe a consulta ao papel de servidor. Copie [.env.example](.env.example) para `.env` e preencha as variáveis.
+Create a test project in Supabase and run [supabase_setup.sql](supabase_setup.sql) in the SQL Editor. The script creates a table with `bigint` IDs, enables row-level security, and restricts search access to the server role. Copy [.env.example](.env.example) to `.env` and fill in these values.
 
-| Variável | Valor |
+| Variable | Value |
 | --- | --- |
-| `SUPABASE_URL` | URL do projeto Supabase |
-| `SUPABASE_KEY` | Chave de servidor com papel `service_role`. Mantenha a chave apenas no backend. |
-| `IMAGE_ORIGIN` | Origem HTTPS de um servidor de fotos sob seu controle, sem caminho. A API armazena e retorna as URLs. Use links permanentes, sem parâmetros, credenciais ou redirecionamentos. |
-| `MAX_COSINE_DISTANCE` | Distância máxima aceita, entre 0 e 2, excluindo os extremos. Calibre com pares rotulados da mesma pessoa e de pessoas diferentes. Meça falsos positivos e rostos perdidos antes de escolher o corte. |
+| `SUPABASE_URL` | Your Supabase project URL. |
+| `SUPABASE_KEY` | Server key with the `service_role` role. Keep it on the backend. |
+| `IMAGE_ORIGIN` | The HTTPS origin of a photo server you control, without a path. The API stores and returns image URLs. Use permanent links without query parameters, credentials, or redirects. |
+| `MAX_COSINE_DISTANCE` | Maximum accepted cosine distance, strictly between 0 and 2. Calibrate it with labeled pairs of faces from the same person and from different people. Measure false matches and missed matches before choosing a cutoff. |
 
-Reinicie a API após editar o arquivo. Se preferir Docker, use os comandos abaixo.
+Restart the API after editing `.env`. To run it with Docker, use the following commands.
 
 ```sh
 docker build -t event-photo-api .
 docker run --rm -p 127.0.0.1:8000:8000 --env-file .env event-photo-api
 ```
 
-### 2. Indexe uma foto e procure um rosto
+### 2. Index a group photo and search for a face
 
-O primeiro uso do InsightFace baixa os pesos de `buffalo_l`. Para testar com Bash, curl e jq, substitua a URL pela de uma foto autorizada da coleção. Salve uma imagem de referência com um único rosto em `reference.jpg`. A rota de extração usa o primeiro rosto detectado.
+InsightFace downloads the `buffalo_l` weights on first use. The example requires Bash, curl, and jq. Replace the sample URL with an authorized photo from your configured origin. Save a single-face reference photo as `reference.jpg` because the extraction endpoint uses the first face it detects.
 
 ```bash
 set -eo pipefail
@@ -104,11 +104,11 @@ curl -fsS "$api/extract-embedding" -F image=@reference.jpg \
   | curl -fsS "$api/search" -H 'Content-Type: application/json' --data-binary @-
 ```
 
-O primeiro comando retorna `faces_indexed`, a quantidade de rostos salvos. A busca devolve o corte aplicado em `threshold` e até cinco candidatos em `results`. Cada candidato traz `id`, `image_url` e `distance`.
+The indexing response reports the number of faces stored in `faces_indexed`. The search response includes the applied `threshold` and up to five candidates in `results`. Each candidate contains an `id`, an `image_url`, and a `distance`.
 
-### 3. Acompanhe um lote
+### 3. Track a batch
 
-Para enviar até 500 URLs de uma vez, use `POST /bulk-index`. Substitua os links de exemplo por fotos da origem configurada.
+Send up to 500 URLs in one `POST /bulk-index` request. Replace the example URLs with photos from your configured origin.
 
 ```json
 {
@@ -117,14 +117,14 @@ Para enviar até 500 URLs de uma vez, use `POST /bulk-index`. Substitua os links
 }
 ```
 
-A API responde com `queued`. Consulte `GET /bulk-index/demo` para acompanhar o progresso ou `GET /bulk-index?limit=10` para listar os lotes recentes. Cada lote registra até 100 erros. Para uma nova tentativa, use outro `batch_id` ou omita o campo para gerar um ID.
+The API returns `queued`. Use `GET /bulk-index/demo` to check progress or `GET /bulk-index?limit=10` to list recent batches. Each batch records up to 100 errors. To retry, choose a new `batch_id` or omit it to generate one automatically.
 
-## Limites de uso
+## Usage limits
 
-- **Execução local.** Use um único processo. Reiniciar apaga o histórico dos lotes em memória. Os vetores persistem no banco.
-- **Privacidade.** A API atende uma coleção compartilhada sem autenticação. Use imagens com consentimento e revise os candidatos manualmente. Antes de hospedar o serviço, implemente autorização por coleção e defina regras de retenção e exclusão dos dados biométricos.
-- **Imagens.** A API aceita JPEG, PNG, WebP e HEIF de até 10 MiB e 24 megapixels. Limite o corpo da requisição também no proxy, antes do processamento multipart.
+- **Local execution.** Run a single API worker. Restarting clears the in-memory batch history. PostgreSQL retains the face vectors.
+- **Privacy.** The API serves one shared collection without authentication. Obtain consent for the photos you use and review matches manually. Before hosting the service, add per-collection authorization and define retention and deletion rules for biometric data.
+- **Images.** The API accepts JPEG, PNG, WebP, and HEIF images up to 10 MiB and 24 megapixels. Also limit request size at the proxy before multipart parsing.
 
-## Licença
+## License
 
-O código deste projeto segue a [licença MIT](LICENSE). Os pesos pré-treinados do InsightFace têm [termos próprios para pesquisa não comercial](https://github.com/deepinsight/insightface/blob/master/python-package/docs/model_zoo.md).
+The source code is available under the [MIT License](LICENSE). The pretrained InsightFace weights have [separate terms for non-commercial research](https://github.com/deepinsight/insightface/blob/master/python-package/docs/model_zoo.md).
